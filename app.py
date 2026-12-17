@@ -321,7 +321,32 @@ def extract_pdf_pages(pdf_path):
     return [page.extract_text() or "" for page in reader.pages]
 
 st.sidebar.divider()
-st.sidebar.markdown("### 🔍 csv.DictReader")
+import os
+import csv
+
+st.sidebar.divider()
+st.sidebar.markdown("### 🔍 Auto-Detect Circle Rate")
+area_query = st.sidebar.text_input("Area / Mauza (e.g. Mothrowala ya मोथरोवाला)")
+
+csv_path = "circle_rates.csv"
+if area_query:
+    if os.path.exists(csv_path):
+        with open(csv_path, "r", encoding="utf-8-sig") as f:
+            rows = list(csv.DictReader(f))
+        matches = [r for r in rows if area_query.strip().lower() in (r.get("Area") or "").lower()]
+        if matches:
+            for m in matches:
+                st.sidebar.success(
+                    f"**{m['Area']}** (Cat {m['Category']})\n\n"
+                    f"• 0–50m: ₹{m['Rate_0_50m']}/sq.m\n"
+                    f"• 50–350m: ₹{m['Rate_50_350m']}/sq.m\n"
+                    f"• Flat: ₹{m['Flat_Rate']}/sq.m\n"
+                    f"• Commercial: ₹{m['Commercial_Rate']}/sq.m"
+                )
+        else:
+            st.sidebar.warning("Is naam se koi match nahi mila.")
+    else:
+        st.sidebar.error("circle_rates.csv file nahi mili!")
 area_query = st.sidebar.text_input("Area / Mauza type karein (e.g. Mothrowala)")
 
 if area_query and os.path.exists(pdf_path):
