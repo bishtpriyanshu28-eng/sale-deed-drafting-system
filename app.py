@@ -297,7 +297,9 @@ exec_date = st.sidebar.date_input("Execution Date / निष्पादन त
 exec_place = st.sidebar.text_input("Execution Place / स्थान", value="Dehradun, Uttarakhand")
 sub_registrar = st.sidebar.text_input("Sub-Registrar Office / उप-निबंधक कार्यालय", value="Sub-Registrar, Dehradun")
 estamp_no = st.sidebar.text_input("e-Stamp No. / स्टाम्प संख्या", value="IN-UK16086566091480Y")
+st.divider()
 import os
+
 st.sidebar.divider()
 st.sidebar.markdown("### 📖 Circle Rate Book")
 pdf_path = "circle_rate_book.pdf"
@@ -311,6 +313,31 @@ if os.path.exists(pdf_path):
             use_container_width=True
         )
 
+from pypdf import PdfReader
+
+@st.cache_data
+def extract_pdf_pages(pdf_path):
+    reader = PdfReader(pdf_path)
+    return [page.extract_text() or "" for page in reader.pages]
+
+st.sidebar.divider()
+st.sidebar.markdown("### 🔍 Auto-Detect Circle Rate")
+area_query = st.sidebar.text_input("Area / Mauza type karein (e.g. Mothrowala)")
+
+if area_query and os.path.exists(pdf_path):
+    pages = extract_pdf_pages(pdf_path)
+    matches = []
+    for idx, text in enumerate(pages, start=1):
+        for line in text.splitlines():
+            if area_query.lower() in line.lower():
+                matches.append((idx, line.strip()))
+    if matches:
+        st.sidebar.success(f"{len(matches)} match mile:")
+        for page_no, line in matches[:8]:
+            st.sidebar.caption(f"**Page {page_no}:** {line}")
+    else:
+        st.sidebar.warning("Is naam se koi match nahi mila.")
+        
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "1. Parties (पक्षकार)",
     "2. Property (सम्पत्ति)",
