@@ -678,7 +678,7 @@ with tab1:
 
 # --- TAB 2: PROPERTY ---
 with tab2:
-with tab2:  # (line 680 — iske aage koi space nahi)
+
     c1, c2, c3 = st.columns(3)
     mauza = c1.text_input("Mauza (मौजा)", key="mauza_val")
     mauza_hindi = hinglish_to_hindi(mauza)
