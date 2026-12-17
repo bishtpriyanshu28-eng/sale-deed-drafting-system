@@ -297,22 +297,19 @@ exec_date = st.sidebar.date_input("Execution Date / निष्पादन त
 exec_place = st.sidebar.text_input("Execution Place / स्थान", value="Dehradun, Uttarakhand")
 sub_registrar = st.sidebar.text_input("Sub-Registrar Office / उप-निबंधक कार्यालय", value="Sub-Registrar, Dehradun")
 estamp_no = st.sidebar.text_input("e-Stamp No. / स्टाम्प संख्या", value="IN-UK16086566091480Y")
-st.divider()
-st.markdown("### 📖 Circle Rate Book")
 import os
- pdf_path = "circle_rate_book.pdf"
+st.sidebar.divider()
+st.sidebar.markdown("### 📖 Circle Rate Book")
+pdf_path = "circle_rate_book.pdf"
 if os.path.exists(pdf_path):
- with open(pdf_path, "rb") as f:
- st.download_button(
-label="📥 Open Circle Rate Book (PDF)",
- data=f.read(),
- file_name="Dehradun_Circle_Rate_Book.pdf",
- mime="application/pdf",
-use_container_width=True
-            )
-# ------------------ MAIN UI ------------------
-st.title("📜 SALE DEED DRAFTING SYSTEM")
-st.subheader("विक्रय पत्र एवं बैनामा निर्माण प्रणाली")
+    with open(pdf_path, "rb") as f:
+        st.sidebar.download_button(
+            label="📥 Open Circle Rate Book (PDF)",
+            data=f.read(),
+            file_name="Dehradun_Circle_Rate_Book.pdf",
+            mime="application/pdf",
+            use_container_width=True
+        )
 
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "1. Parties (पक्षकार)",
