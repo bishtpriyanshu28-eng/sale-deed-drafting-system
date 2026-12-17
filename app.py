@@ -12,7 +12,13 @@ from docx import Document
 from docx.shared import Inches, Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
+from indic_transliteration import sanscript
+from indic_transliteration.sanscript import transliterate
 
+def hinglish_to_hindi(text: str) -> str:
+    if not text:
+        return ""
+    return transliterate(text, sanscript.ITRANS, sanscript.DEVANAGARI)
 # ------------------ PAGE CONFIG ------------------
 st.set_page_config(
     page_title="Uttarakhand Sale Deed Drafting System",
