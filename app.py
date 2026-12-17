@@ -300,15 +300,15 @@ estamp_no = st.sidebar.text_input("e-Stamp No. / स्टाम्प संख
 st.divider()
 st.markdown("### 📖 Circle Rate Book")
 import os
-    pdf_path = "circle_rate_book.pdf"
-    if os.path.exists(pdf_path):
-        with open(pdf_path, "rb") as f:
-            st.download_button(
-                label="📥 Open Circle Rate Book (PDF)",
-                data=f.read(),
-                file_name="Dehradun_Circle_Rate_Book.pdf",
-                mime="application/pdf",
-                use_container_width=True
+ pdf_path = "circle_rate_book.pdf"
+if os.path.exists(pdf_path):
+ with open(pdf_path, "rb") as f:
+ st.download_button(
+label="📥 Open Circle Rate Book (PDF)",
+ data=f.read(),
+ file_name="Dehradun_Circle_Rate_Book.pdf",
+ mime="application/pdf",
+use_container_width=True
             )
 # ------------------ MAIN UI ------------------
 st.title("📜 SALE DEED DRAFTING SYSTEM")
