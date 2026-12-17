@@ -321,7 +321,7 @@ def extract_pdf_pages(pdf_path):
     return [page.extract_text() or "" for page in reader.pages]
 
 st.sidebar.divider()
-st.sidebar.markdown("### 🔍 Auto-Detect Circle Rate")
+st.sidebar.markdown("### 🔍 csv.DictReader")
 area_query = st.sidebar.text_input("Area / Mauza type karein (e.g. Mothrowala)")
 
 if area_query and os.path.exists(pdf_path):
@@ -337,7 +337,7 @@ if area_query and os.path.exists(pdf_path):
             st.sidebar.caption(f"**Page {page_no}:** {line}")
     else:
         st.sidebar.warning("Is naam se koi match nahi mila.")
-        
+
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "1. Parties (पक्षकार)",
     "2. Property (सम्पत्ति)",
