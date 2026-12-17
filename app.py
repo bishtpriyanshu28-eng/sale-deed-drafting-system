@@ -298,7 +298,7 @@ exec_place = st.sidebar.text_input("Execution Place / स्थान", value="D
 sub_registrar = st.sidebar.text_input("Sub-Registrar Office / उप-निबंधक कार्यालय", value="Sub-Registrar, Dehradun")
 estamp_no = st.sidebar.text_input("e-Stamp No. / स्टाम्प संख्या", value="IN-UK16086566091480Y")
 st.divider()
-    st.markdown("### 📖 Circle Rate Book")
+st.markdown("### 📖 Circle Rate Book")
     import os
     pdf_path = "circle_rate_book.pdf"
     if os.path.exists(pdf_path):
