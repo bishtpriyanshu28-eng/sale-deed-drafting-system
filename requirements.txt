@@ -3,3 +3,4 @@ python-docx
 matplotlib
 pypdf
 pdfplumber
+indic-transliteration
