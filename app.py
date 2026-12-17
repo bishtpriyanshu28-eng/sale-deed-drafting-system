@@ -687,7 +687,7 @@ with tab2:
     mauza = c1.text_input("Mauza (मौजा)", key="mauza_val")
     mauza_hindi = hinglish_to_hindi(mauza)
 st.caption(f"Hindi: **{mauza_hindi}**")
-    pargana = c2.text_input("Pargana (परगना)", value="पछवादून")
+pargana = c2.text_input("Pargana (परगना)", value="पछवादून")
     tehsil = c3.text_input("Tehsil (तहसील)", value="विकासनगर")
 
     c1, c2, c3 = st.columns(3)
