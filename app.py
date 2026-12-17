@@ -10,7 +10,55 @@ from docx.oxml.ns import qn
 
 # ------------------ CONFIG ------------------
 st.set_page_config(page_title="Sale Deed Drafting System", page_icon="📜", layout="wide")
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap');
 
+html, body, [class*="css"] {
+    font-family: 'Inter', 'Noto Sans Devanagari', sans-serif;
+}
+
+/* Hide Streamlit clutter */
+#MainMenu, footer, .stAppDeployButton { display: none; }
+
+/* Header Banner */
+.app-header {
+    background: linear-gradient(135deg, #0F2744 0%, #1E3A5F 100%);
+    padding: 1.5rem 2rem;
+    border-radius: 12px;
+    color: white;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 4px 12px rgba(15, 39, 68, 0.15);
+}
+.app-header h1 { margin: 0; font-size: 1.65rem; font-weight: 700; color: #FFFFFF; }
+.app-header p { margin: 0.25rem 0 0 0; font-size: 0.95rem; color: #CBD5E1; }
+
+/* Inputs & Sidebar */
+div[data-testid="stTextInput"] input,
+div[data-testid="stNumberInput"] input,
+div[data-testid="stDateInput"] input,
+div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+    border-radius: 8px;
+    border-color: #CBD5E1;
+}
+section[data-testid="stSidebar"] {
+    background-color: #FFFFFF;
+    border-right: 1px solid #E2E8F0;
+}
+
+/* Active Tab */
+button[data-baseweb="tab"][aria-selected="true"] {
+    color: #1E3A5F !important;
+    border-bottom-color: #1E3A5F !important;
+    font-weight: 600;
+}
+</style>
+
+<div class="app-header">
+    <h1>⚖️ Sale Deed Drafting System</h1>
+    <p>विक्रय पत्र एवं बैनामा निर्माण प्रणाली &nbsp;•&nbsp; Dehradun, Uttarakhand</p>
+</div>
+""", unsafe_allow_html=True)
 FONT_NAME = "Noto Sans Devanagari"  # Works cleanly on Windows/Linux/Word; fallback is Mangal
 
 def set_run_font(run, size=11, bold=False, font_name=FONT_NAME):
