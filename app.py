@@ -1,71 +1,195 @@
+import csv
 import io
+import os
 from datetime import date
 import streamlit as st
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
+from pypdf import PdfReader
 from docx import Document
 from docx.shared import Inches, Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 
-# ------------------ CONFIG ------------------
-st.set_page_config(page_title="Sale Deed Drafting System", page_icon="📜", layout="wide")
+# ------------------ PAGE CONFIG ------------------
+st.set_page_config(
+    page_title="Uttarakhand Sale Deed Drafting System",
+    page_icon="⚖️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+# ------------------ PREMIUM CSS ------------------
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap');
 
 html, body, [class*="css"] {
     font-family: 'Inter', 'Noto Sans Devanagari', sans-serif;
 }
 
 /* Hide Streamlit clutter */
-#MainMenu, footer, .stAppDeployButton { display: none; }
+#MainMenu, footer, .stAppDeployButton { display: none !important; }
+header { background: transparent !important; }
 
-/* Header Banner */
+/* Main container spacing */
+.block-container {
+    padding-top: 1.5rem;
+    padding-bottom: 3rem;
+    max-width: 1280px;
+}
+
+/* Hero Banner */
 .app-header {
-    background: linear-gradient(135deg, #0F2744 0%, #1E3A5F 100%);
-    padding: 1.5rem 2rem;
-    border-radius: 12px;
+    background: linear-gradient(135deg, #0B1D35 0%, #1B365D 65%, #234876 100%);
+    padding: 1.6rem 2rem;
+    border-radius: 14px;
     color: white;
     margin-bottom: 1.5rem;
-    box-shadow: 0 4px 12px rgba(15, 39, 68, 0.15);
+    box-shadow: 0 10px 24px rgba(11, 29, 53, 0.16);
+    border-left: 6px solid #D4AF37;
 }
-.app-header h1 { margin: 0; font-size: 1.65rem; font-weight: 700; color: #FFFFFF; }
-.app-header p { margin: 0.25rem 0 0 0; font-size: 0.95rem; color: #CBD5E1; }
+.app-header h1 {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: #FFFFFF;
+    letter-spacing: -0.3px;
+}
+.app-header p {
+    margin: 0.35rem 0 0 0;
+    font-size: 0.95rem;
+    color: #CBD5E1;
+}
 
-/* Inputs & Sidebar */
+/* Cards & Expanders */
+div[data-testid="stExpander"] {
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    margin-bottom: 0.85rem;
+}
+
+/* Metric Cards */
+div[data-testid="stMetric"] {
+    background-color: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-top: 3px solid #1B365D;
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+}
+div[data-testid="stMetric"] label {
+    font-size: 0.82rem;
+    color: #475569;
+    font-weight: 600;
+}
+div[data-testid="stMetric"] div[data-testid="stMetricValue"] {
+    font-size: 1.35rem;
+    color: #0F2744;
+    font-weight: 700;
+}
+
+/* Inputs */
 div[data-testid="stTextInput"] input,
 div[data-testid="stNumberInput"] input,
 div[data-testid="stDateInput"] input,
+div[data-testid="stTextArea"] textarea,
 div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
     border-radius: 8px;
     border-color: #CBD5E1;
-}
-section[data-testid="stSidebar"] {
     background-color: #FFFFFF;
+}
+div[data-testid="stTextInput"] input:focus,
+div[data-testid="stNumberInput"] input:focus,
+div[data-testid="stTextArea"] textarea:focus {
+    border-color: #1B365D;
+    box-shadow: 0 0 0 2px rgba(27, 54, 93, 0.12);
+}
+
+/* Sidebar */
+section[data-testid="stSidebar"] {
+    background-color: #F8FAFC;
     border-right: 1px solid #E2E8F0;
 }
 
-/* Active Tab */
+/* Tabs */
+button[data-baseweb="tab"] {
+    font-size: 0.92rem;
+    font-weight: 500;
+    padding: 0.6rem 1rem;
+}
 button[data-baseweb="tab"][aria-selected="true"] {
-    color: #1E3A5F !important;
-    border-bottom-color: #1E3A5F !important;
+    color: #1B365D !important;
+    border-bottom: 3px solid #1B365D !important;
+    font-weight: 700;
+}
+
+/* Buttons */
+div.stButton > button, div.stDownloadButton > button {
+    background: linear-gradient(135deg, #1B365D 0%, #274C82 100%);
+    color: #FFFFFF !important;
+    border: none;
+    border-radius: 8px;
+    padding: 0.65rem 1.4rem;
     font-weight: 600;
+    letter-spacing: 0.2px;
+    transition: all 0.2s ease;
+}
+div.stButton > button:hover, div.stDownloadButton > button:hover {
+    background: linear-gradient(135deg, #0F2544 0%, #1B365D 100%);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(27, 54, 93, 0.22);
+}
+
+/* Paper Preview Box */
+.paper-preview {
+    background-color: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-top: 5px solid #1B365D;
+    border-radius: 10px;
+    padding: 1.8rem 2rem;
+    font-family: 'Noto Sans Devanagari', serif;
+    line-height: 1.8;
+    color: #1E293B;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+}
+.paper-preview h3 {
+    text-align: center;
+    color: #0F2744;
+    margin-top: 0;
+    border-bottom: 1px solid #E2E8F0;
+    padding-bottom: 0.5rem;
+}
+.section-badge {
+    display: inline-block;
+    background-color: #E2E8F0;
+    color: #0F2744;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    margin-bottom: 0.5rem;
 }
 </style>
 
 <div class="app-header">
-    <h1>⚖️ Sale Deed Drafting System</h1>
-    <p>विक्रय पत्र एवं बैनामा निर्माण प्रणाली &nbsp;•&nbsp; Dehradun, Uttarakhand</p>
+    <h1>⚖️ Uttarakhand Sale Deed Drafting System</h1>
+    <p>विक्रय पत्र एवं बैनामा निर्माण प्रणाली &nbsp;•&nbsp; Sub-Registrar, Dehradun Standard Format</p>
 </div>
 """, unsafe_allow_html=True)
-FONT_NAME = "Noto Sans Devanagari"  # Works cleanly on Windows/Linux/Word; fallback is Mangal
 
+FONT_NAME = "Noto Sans Devanagari"
+
+
+# ------------------ HELPER FUNCTIONS ------------------
 def set_run_font(run, size=11, bold=False, font_name=FONT_NAME):
     run.font.name = font_name
     run._element.rPr.rFonts.set(qn("w:eastAsia"), font_name)
     run.font.size = Pt(size)
     run.bold = bold
+
 
 def add_para(doc, text="", size=11, bold=False, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=6):
     p = doc.add_paragraph()
@@ -76,37 +200,39 @@ def add_para(doc, text="", size=11, bold=False, align=WD_ALIGN_PARAGRAPH.LEFT, s
         set_run_font(r, size=size, bold=bold)
     return p
 
+
+@st.cache_data
+def extract_pdf_pages(pdf_path):
+    reader = PdfReader(pdf_path)
+    return [page.extract_text() or "" for page in reader.pages]
+
+
 def generate_site_map(length_ft, width_ft, north, south, east, west, buyer_names):
     fig, ax = plt.subplots(figsize=(7, 4.5))
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 6.5)
     ax.axis("off")
 
-    # Plot rectangle
-    rect = patches.Rectangle((2.2, 2.0), 5.6, 2.4, linewidth=2.2, edgecolor="black", facecolor="none")
+    rect = patches.Rectangle((2.2, 2.0), 5.6, 2.4, linewidth=2.2, edgecolor="#0F2744", facecolor="#F8FAFC")
     ax.add_patch(rect)
 
-    # Center text & dimensions
-    ax.text(5.0, 3.2, "विक्रीत\nभूमि", ha="center", va="center", fontsize=14, fontweight="bold")
+    ax.text(5.0, 3.2, "विक्रीत\nभूमि", ha="center", va="center", fontsize=14, fontweight="bold", color="#0F2744")
     ax.text(5.0, 4.15, f"{length_ft} फुट", ha="center", va="center", fontsize=10)
     ax.text(5.0, 2.25, f"{length_ft} फुट", ha="center", va="center", fontsize=10)
     ax.text(2.45, 3.2, f"{width_ft} फुट", ha="center", va="center", fontsize=10, rotation=90)
     ax.text(7.55, 3.2, f"{width_ft} फुट", ha="center", va="center", fontsize=10, rotation=90)
 
-    # 4 Boundaries
-    ax.text(5.0, 5.1, north, ha="center", va="center", fontsize=10)
-    ax.text(5.0, 1.35, south, ha="center", va="center", fontsize=10)
-    ax.text(8.4, 3.2, east, ha="center", va="center", fontsize=10, rotation=90)
-    ax.text(1.55, 3.2, west, ha="center", va="center", fontsize=10, rotation=90)
+    ax.text(5.0, 5.1, north or "उत्तर सीमा", ha="center", va="center", fontsize=10)
+    ax.text(5.0, 1.35, south or "दक्षिण सीमा", ha="center", va="center", fontsize=10)
+    ax.text(8.4, 3.2, east or "पूर्व सीमा", ha="center", va="center", fontsize=10, rotation=90)
+    ax.text(1.55, 3.2, west or "पश्चिम सीमा", ha="center", va="center", fontsize=10, rotation=90)
 
-    # North Arrow
     ax.annotate("N", xy=(0.75, 4.7), xytext=(0.75, 3.8),
-                arrowprops=dict(arrowstyle="->", lw=1.8),
-                ha="center", va="bottom", fontsize=11, fontweight="bold")
+                arrowprops=dict(arrowstyle="->", lw=1.8, color="#0F2744"),
+                ha="center", va="bottom", fontsize=11, fontweight="bold", color="#0F2744")
     ax.text(0.75, 3.55, "Not to Scale", ha="center", va="top", fontsize=7.5)
 
-    # Footer note
-    ax.text(5.0, 0.7, f"विक्रेतागण द्वारा {buyer_names} को विक्रय की जा रही है।", ha="center", fontsize=9)
+    ax.text(5.0, 0.7, f"विक्रेतागण द्वारा {buyer_names or 'क्रेता'} को विक्रय की जा रही है।", ha="center", fontsize=9)
     ax.text(5.0, 0.3, f"मानचित्र में दर्शित माप: {length_ft} फुट × {width_ft} फुट", ha="center", fontsize=8.5)
 
     buf = io.BytesIO()
@@ -115,10 +241,10 @@ def generate_site_map(length_ft, width_ft, north, south, east, west, buyer_names
     buf.seek(0)
     return buf
 
+
 def build_docx(data):
     doc = Document()
 
-    # ---------- PAGE 1: 12-POINT SUMMARY SHEET ----------
     add_para(doc, "विक्रय पत्र हेतु वांछित विवरण", size=14, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=10)
 
     sellers_str = ", ".join(
@@ -151,14 +277,11 @@ def build_docx(data):
     t.style = "Table Grid"
     for idx, (k, v) in enumerate(summary_rows):
         c0, c1 = t.rows[idx].cells
-        p0 = c0.paragraphs[0]
-        set_run_font(p0.add_run(k), size=10, bold=True)
-        p1 = c1.paragraphs[0]
-        set_run_font(p1.add_run(v), size=10)
+        set_run_font(c0.paragraphs[0].add_run(k), size=10, bold=True)
+        set_run_font(c1.paragraphs[0].add_run(v), size=10)
 
     doc.add_page_break()
 
-    # ---------- PAGE 2: OPERATIVE DEED ----------
     add_para(doc, "विक्रय-विलेख", size=16, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=8)
     add_para(
         doc,
@@ -168,9 +291,7 @@ def build_docx(data):
 
     add_para(doc, sellers_str + "\n(जिनको कि इस विक्रय-विलेख में \"विक्रेतागण\" के रूप में आगे सम्बोधित किया गया है)", size=11)
     add_para(doc, "---------------- प्रथम पक्ष / विक्रेतागण", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT)
-
     add_para(doc, "एवं", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER)
-
     add_para(doc, buyers_str + "\n(जिनको कि इस विक्रय-विलेख में \"क्रेता\" के रूप में आगे सम्बोधित किया गया है)", size=11)
     add_para(doc, "---------------- द्वितीय पक्ष / क्रेता", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT)
 
@@ -194,7 +315,6 @@ def build_docx(data):
 
     add_para(doc, data["payment_breakdown"], size=11)
 
-    # Standard operative clauses
     clauses = [
         "यह कि, विक्रेतागण ने क्रेता को स्थल पर ले जाकर, विक्रीत भूमि से अपना अध्यासन हटाकर, रिक्त एवं वास्तविक अध्यासन क्रेता को सौंप दिया है।",
         "यह कि, क्रेता को यह अधिकार होगा कि वह अपनी स्वेच्छानुसार विक्रीत भूमि का उपयोग, उपभोग, निर्माण, परिवर्तन-परिवर्धन व विक्रय आदि करे।",
@@ -206,7 +326,6 @@ def build_docx(data):
     for cl in clauses:
         add_para(doc, cl, size=11, space_after=4)
 
-    # ---------- STATUTORY DECLARATIONS ----------
     add_para(doc, "वांछित विवरण एवं वैधानिक घोषणाएँ (उत्तराखण्ड पंजीकरण नियमानुसार)", size=12, bold=True, space_after=6)
     declarations = [
         "1. यह कि, इस अन्तरण के लिए पक्षकारों के मध्य कोई पंजीकृत संविदा सम्पादित नहीं हुई है।",
@@ -229,7 +348,6 @@ def build_docx(data):
     for d in declarations:
         add_para(doc, d, size=10.5, space_after=3)
 
-    # ---------- PROPERTY SCHEDULE ----------
     add_para(doc, "विवरण सूची सम्पत्ति", size=12, bold=True, space_after=4)
     add_para(
         doc,
@@ -241,7 +359,6 @@ def build_docx(data):
         size=11
     )
 
-    # ---------- SECTION 32A FINGERPRINT BLOCKS ----------
     add_para(doc, "रजिस्ट्रेशन अधिनियम 1908 की धारा 32-ए के अनुपालन हेतु फिंगर प्रिन्ट्स", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
     fingers = ["अंगुष्ठ", "तर्जनी", "मध्यमा", "अनामिका", "कनिष्ठिका"]
 
@@ -261,7 +378,6 @@ def build_docx(data):
     for b in data["buyers"]:
         add_finger_block("क्रेता", b["name"])
 
-    # Witnesses
     wt = doc.add_table(rows=1, cols=2)
     wt.style = "Table Grid"
     for i in range(2):
@@ -272,7 +388,6 @@ def build_docx(data):
             size=10
         )
 
-    # ---------- SITE PLAN PAGE ----------
     doc.add_page_break()
     add_para(doc, "विक्रीत भूमि का मानचित्र", size=14, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
     add_para(doc, f"विक्रेतागण: {sellers_str}\nक्रेता: {buyers_str}\nविवरण भूमि: खसरा नं. {data['khasra']}, रकबा {data['area_sqft']} वर्गफुट ({data['area_sqm']} वर्गमीटर), मौजा {data['mauza']}", size=10)
@@ -292,115 +407,114 @@ def build_docx(data):
 
 
 # ------------------ SIDEBAR ------------------
-st.sidebar.header("Draft Settings")
-exec_date = st.sidebar.date_input("Execution Date / निष्पादन तिथि", value=date.today())
-exec_place = st.sidebar.text_input("Execution Place / स्थान", value="Dehradun, Uttarakhand")
-sub_registrar = st.sidebar.text_input("Sub-Registrar Office / उप-निबंधक कार्यालय", value="Sub-Registrar, Dehradun")
-estamp_no = st.sidebar.text_input("e-Stamp No. / स्टाम्प संख्या", value="IN-UK16086566091480Y")
-st.divider()
-import os
+with st.sidebar:
+    st.markdown("### ⚙️ Draft Settings")
+    exec_date = st.date_input("Execution Date / निष्पादन तिथि", value=date.today())
+    exec_place = st.text_input("Execution Place / स्थान", value="Dehradun, Uttarakhand")
+    sub_registrar = st.text_input("Sub-Registrar Office / उप-निबंधक", value="Sub-Registrar, Dehradun")
+    estamp_no = st.text_input("e-Stamp No. / स्टाम्प संख्या", value="IN-UK16086566091480Y")
 
-st.sidebar.divider()
-st.sidebar.markdown("### 📖 Circle Rate Book")
-pdf_path = "circle_rate_book.pdf"
-if os.path.exists(pdf_path):
-    with open(pdf_path, "rb") as f:
-        st.sidebar.download_button(
-            label="📥 Open Circle Rate Book (PDF)",
-            data=f.read(),
-            file_name="Dehradun_Circle_Rate_Book.pdf",
-            mime="application/pdf",
-            use_container_width=True
-        )
+    st.divider()
+    st.markdown("### 📖 Circle Rate Book")
+    pdf_path = "circle_rate_book.pdf"
+    if os.path.exists(pdf_path):
+        with open(pdf_path, "rb") as f:
+            st.download_button(
+                label="📥 Download Rate Book (PDF)",
+                data=f.read(),
+                file_name="Dehradun_Circle_Rate_Book.pdf",
+                mime="application/pdf",
+                use_container_width=True
+            )
 
-from pypdf import PdfReader
+    st.divider()
+    st.markdown("### 🔍 Auto-Detect Circle Rate")
+    area_query = st.text_input("Area / Mauza (e.g. Mothrowala ya मोथरोवाला)")
+    csv_path = "circle_rates.csv"
 
-@st.cache_data
-def extract_pdf_pages(pdf_path):
-    reader = PdfReader(pdf_path)
-    return [page.extract_text() or "" for page in reader.pages]
-
-st.sidebar.divider()
-import os
-import csv
-
-st.sidebar.divider()
-st.sidebar.markdown("### 🔍 Auto-Detect Circle Rate")
-area_query = st.sidebar.text_input("Area / Mauza (e.g. Mothrowala ya मोथरोवाला)")
-
-csv_path = "circle_rates.csv"
-if area_query:
-    if os.path.exists(csv_path):
-        with open(csv_path, "r", encoding="utf-8-sig") as f:
-            rows = list(csv.DictReader(f))
-        matches = [r for r in rows if area_query.strip().lower() in (r.get("Area") or "").lower()]
-        if matches:
-            for m in matches:
-                st.sidebar.success(
-                    f"**{m['Area']}** (Cat {m['Category']})\n\n"
-                    f"• 0–50m: ₹{m['Rate_0_50m']}/sq.m\n"
-                    f"• 50–350m: ₹{m['Rate_50_350m']}/sq.m\n"
-                    f"• Flat: ₹{m['Flat_Rate']}/sq.m\n"
-                    f"• Commercial: ₹{m['Commercial_Rate']}/sq.m"
-                )
+    if area_query:
+        if os.path.exists(csv_path):
+            with open(csv_path, "r", encoding="utf-8-sig") as f:
+                rows = list(csv.DictReader(f))
+            matches = [r for r in rows if area_query.strip().lower() in (r.get("Area") or "").lower()]
+            if matches:
+                for m in matches:
+                    st.success(
+                        f"**{m['Area']}** (Cat {m['Category']})\n\n"
+                        f"• 0–50m: ₹{m['Rate_0_50m']}/sq.m\n"
+                        f"• 50–350m: ₹{m['Rate_50_350m']}/sq.m\n"
+                        f"• Flat: ₹{m['Flat_Rate']}/sq.m\n"
+                        f"• Commercial: ₹{m['Commercial_Rate']}/sq.m"
+                    )
+            else:
+                st.warning("CSV mein koi match nahi mila.")
+        elif os.path.exists(pdf_path):
+            pages = extract_pdf_pages(pdf_path)
+            pdf_matches = []
+            for idx, text in enumerate(pages, start=1):
+                for line in text.splitlines():
+                    if area_query.lower() in line.lower():
+                        pdf_matches.append((idx, line.strip()))
+            if pdf_matches:
+                st.success(f"PDF mein {len(pdf_matches)} match mile:")
+                for page_no, line in pdf_matches[:6]:
+                    st.caption(f"**Page {page_no}:** {line}")
+            else:
+                st.warning("PDF mein koi match nahi mila.")
         else:
-            st.sidebar.warning("Is naam se koi match nahi mila.")
-    else:
-        st.sidebar.error("circle_rates.csv file nahi mili!")
-area_query = st.sidebar.text_input("Area / Mauza type karein (e.g. Mothrowala)")
+            st.error("circle_rates.csv ya circle_rate_book.pdf file nahi mili!")
 
-if area_query and os.path.exists(pdf_path):
-    pages = extract_pdf_pages(pdf_path)
-    matches = []
-    for idx, text in enumerate(pages, start=1):
-        for line in text.splitlines():
-            if area_query.lower() in line.lower():
-                matches.append((idx, line.strip()))
-    if matches:
-        st.sidebar.success(f"{len(matches)} match mile:")
-        for page_no, line in matches[:8]:
-            st.sidebar.caption(f"**Page {page_no}:** {line}")
-    else:
-        st.sidebar.warning("Is naam se koi match nahi mila.")
 
+# ------------------ TABS ------------------
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "1. Parties (पक्षकार)",
-    "2. Property (सम्पत्ति)",
-    "3. Payment (प्रतिफल)",
-    "4. Witnesses (गवाह)",
-    "5. Preview & Export (ड्राफ्ट)",
+    "👤 1. Parties (पक्षकार)",
+    "🏠 2. Property (सम्पत्ति)",
+    "💰 3. Payment (प्रतिफल)",
+    "✍️ 4. Witnesses (गवाह)",
+    "📄 5. Preview & Export",
 ])
 
 # --- TAB 1: PARTIES ---
 with tab1:
-    st.markdown("### Sellers (विक्रेतागण)")
-    n_sellers = st.number_input("Number of Sellers", 1, 5, 1)
-    sellers = []
-    for i in range(int(n_sellers)):
-        with st.expander(f"Seller {i+1}", expanded=True):
-            c1, c2 = st.columns(2)
-            sellers.append({
-                "name": c1.text_input(f"Seller {i+1} Name", key=f"s_name_{i}"),
-                "rel": c2.text_input(f"S/o, W/o, D/o", key=f"s_rel_{i}"),
-                "addr": st.text_input(f"Full Address", key=f"s_addr_{i}"),
-                "pan": c1.text_input(f"PAN", key=f"s_pan_{i}"),
-                "aadhaar": c2.text_input(f"Aadhaar", key=f"s_aad_{i}"),
-            })
+    col_s, col_b = st.columns(2, gap="large")
+    with col_s:
+        st.markdown('<span class="section-badge">FIRST PARTY</span>', unsafe_allow_html=True)
+        st.markdown("### Sellers (विक्रेतागण)")
+        n_sellers = st.number_input("Number of Sellers", 1, 5, 1)
+        sellers = []
+        for i in range(int(n_sellers)):
+            with st.expander(f"Seller {i+1}", expanded=True):
+                c1, c2 = st.columns(2)
+                sellers.append({
+                    "name": c1.text_input("Full Name", key=f"s_name_{i}"),
+                    "rel": c2.text_input("S/o, W/o, D/o", key=f"s_rel_{i}"),
+                    "addr": st.text_input("Full Address", key=f"s_addr_{i}"),
+                    "pan": c1.text_input("PAN", key=f"s_pan_{i}"),
+                    "aadhaar": c2.text_input("Aadhaar", key=f"s_aad_{i}"),
+                })
 
-    st.markdown("### Buyers (क्रेतागण)")
-    n_buyers = st.number_input("Number of Buyers", 1, 5, 1)
-    buyers = []
-    for i in range(int(n_buyers)):
-        with st.expander(f"Buyer {i+1}", expanded=True):
-            c1, c2, c3 = st.columns(3)
-            buyers.append({
-                "name": c1.text_input(f"Buyer {i+1} Name", key=f"b_name_{i}"),
-                "rel": c2.text_input(f"S/o, W/o, D/o", key=f"b_rel_{i}"),
-                "army": c3.text_input(f"Army No. (optional)", key=f"b_army_{i}"),
-                "addr": st.text_input(f"Full Address", key=f"b_addr_{i}"),
-                "pan": c1.text_input(f"PAN", key=f"b_pan_{i}"),
-                "aadhaar": c2.text_input(f"Aadhaar", key=f"b_aad_{i}"),
-            })
+    with col_b:
+        st.markdown('<span class="section-badge">SECOND PARTY</span>', unsafe_allow_html=True)
+        st.markdown("### Buyers (क्रेतागण)")
+        n_buyers = st.number_input("Number of Buyers", 1, 5, 1)
+        buyers = []
+        for i in range(int(n_buyers)):
+            with st.expander(f"Buyer {i+1}", expanded=True):
+                c1, c2 = st.columns(2)
+                b_name = c1.text_input("Full Name", key=f"b_name_{i}")
+                b_rel = c2.text_input("S/o, W/o, D/o", key=f"b_rel_{i}")
+                b_addr = st.text_input("Full Address", key=f"b_addr_{i}")
+                c3, c4, c5 = st.columns(3)
+                buyers.append({
+                    "name": b_name,
+                    "rel": b_rel,
+                    "addr": b_addr,
+                    "pan": c3.text_input("PAN", key=f"b_pan_{i}"),
+                    "aadhaar": c4.text_input("Aadhaar", key=f"b_aad_{i}"),
+                    "army": c5.text_input("Army No. (opt.)", key=f"b_army_{i}"),
+                })
+
+    st.divider()
     sc_st_status = st.text_input("SC/ST Status Declaration", value="दोनों पक्ष अनुसूचित जाति/जनजाति से सम्बन्धित नहीं हैं")
 
 # --- TAB 2: PROPERTY ---
@@ -420,25 +534,28 @@ with tab2:
     prop_type = c2.selectbox("Property Type", ["आवासीय प्रयोजनार्थ (Residential)", "कृषि (Agricultural)", "व्यावसायिक (Commercial)"])
     area_jurisdiction = c3.selectbox("Jurisdiction", ["नगर निगम/पालिका सीमा से बाहर ग्रामीण क्षेत्र", "नगर निगम सीमा के अन्दर"])
 
-    c1, c2, c3 = st.columns(3)
+    st.divider()
+    c1, c2, c3, c4 = st.columns(4)
     length_ft = c1.number_input("Length (ft)", value=60.0)
     width_ft = c2.number_input("Width (ft)", value=25.0)
     area_sqft = round(length_ft * width_ft, 2)
     area_sqm = round(area_sqft * 0.092903, 2)
     area_sqyd = round(area_sqft / 9.0, 2)
-    c3.metric("Calculated Area", f"{area_sqm} sq.m. / {area_sqyd} sq.yd.")
+    c3.metric("Area (sq.m.)", f"{area_sqm} m²")
+    c4.metric("Area (sq.yd.)", f"{area_sqyd} yd²")
 
-    road_dist = st.text_input("Distance from Main Road (मुख्य मार्ग से दूरी)")
-    lat_lon = st.text_input("Latitude & Longitude (Google Maps)", value="30.392672, 77.845562")
+    c1, c2 = st.columns(2)
+    road_dist = c1.text_input("Distance from Main Road (मुख्य मार्ग से दूरी)")
+    lat_lon = c2.text_input("Latitude & Longitude (Google Maps)", value="30.392672, 77.845562")
     tree_const = st.text_input("Trees / Construction", value="कोई पेड़, बाग, निर्माण आदि नहीं है")
-    chain_of_title = st.text_area("Chain of Title (स्वामित्व श्रृंखला)", height=120)
+    chain_of_title = st.text_area("Chain of Title (स्वामित्व श्रृंखला)", height=110)
 
     st.markdown("#### Boundaries (चौहद्दी)")
-    c1, c2 = st.columns(2)
+    c1, c2, c3, c4 = st.columns(4)
     east = c1.text_input("East (पूर्व)", value="16 फीट रास्ता")
     west = c2.text_input("West (पश्चिम)")
-    north = c1.text_input("North (उत्तर)")
-    south = c2.text_input("South (दक्षिण)")
+    north = c3.text_input("North (उत्तर)")
+    south = c4.text_input("South (दक्षिण)")
 
 # --- TAB 3: PAYMENT ---
 with tab3:
@@ -446,7 +563,7 @@ with tab3:
     consideration = c1.number_input("Total Sale Consideration (₹)", value=1700000, step=10000)
     circle_rate_sqm = c2.number_input("Circle Rate per sq.m. (₹)", value=12000, step=500)
     market_val = round(circle_rate_sqm * area_sqm)
-    c3.metric("Circle Rate Valuation (₹)", f"₹{market_val:,.0f}")
+    c3.metric("Circle Rate Valuation", f"₹{market_val:,.0f}")
 
     c1, c2, c3 = st.columns(3)
     stamp_rate = c1.number_input("Stamp Duty Rate (%)", value=5.0, step=0.25)
@@ -454,34 +571,68 @@ with tab3:
     stamp_base = max(consideration, market_val)
     stamp_duty = round(stamp_base * (stamp_rate / 100.0))
     stamp_after_rebate = round(stamp_duty * (1 - rebate_pct / 100.0))
-    c3.metric("Estimated Stamp Duty (₹)", f"₹{stamp_after_rebate:,.0f}")
+    c3.metric("Estimated Stamp Duty", f"₹{stamp_after_rebate:,.0f}")
 
-    circle_ref = st.text_input("Circle Rate Ref (Page / Serial / Column)", value="पृष्ठ सं. 11 क्रम 13 के कॉलम नं. 7 के अनुसार")
-    awas_vikas = st.text_input("Awas Vikas Fee", value="देय नहीं है।")
+    st.divider()
+    c1, c2 = st.columns(2)
+    circle_ref = c1.text_input("Circle Rate Ref (Page / Serial / Column)", value="पृष्ठ सं. 11 क्रम 13 के कॉलम नं. 7 के अनुसार")
+    awas_vikas = c2.text_input("Awas Vikas Fee", value="देय नहीं है।")
     payment_breakdown = st.text_area(
         "Payment Breakdown (भुगतान का विवरण)",
-        height=150,
+        height=140,
         value="1. रु. ______/- चेक नं. ______ दिनांक ______ बैंक ______।\n2. रु. ______/- NEFT/RTGS UTR नं. ______ दिनांक ______।"
     )
 
 # --- TAB 4: WITNESSES ---
-# --- TAB 4: WITNESSES ---
 with tab4:
     witnesses = []
-    for i in range(2):
-        st.markdown(f"#### Witness {i+1} (गवाह {i+1})")
-        c1, c2 = st.columns(2)
-        witnesses.append({
-            "name": c1.text_input(f"Witness {i+1} Name", key=f"w_name_{i}"),
-            "rel": c2.text_input(f"S/o, W/o, D/o", key=f"w_rel_{i}"),
-            "addr": c1.text_input(f"Address", key=f"w_addr_{i}"),
-            "aadhaar": c2.text_input(f"Aadhaar No.", key=f"w_aad_{i}"),
-        })
+    c_w1, c_w2 = st.columns(2, gap="large")
+    for i, col in enumerate([c_w1, c_w2]):
+        with col:
+            with st.expander(f"Witness {i+1} (गवाह {i+1})", expanded=True):
+                witnesses.append({
+                    "name": st.text_input("Full Name", key=f"w_name_{i}"),
+                    "rel": st.text_input("S/o, W/o, D/o", key=f"w_rel_{i}"),
+                    "addr": st.text_input("Address", key=f"w_addr_{i}"),
+                    "aadhaar": st.text_input("Aadhaar No.", key=f"w_aad_{i}"),
+                })
 
 # --- TAB 5: PREVIEW & EXPORT ---
 with tab5:
-    st.info("Fill in the details across Tabs 1–4, then click **Generate & Download Sale Deed (.docx)** below.")
-    if st.button("Generate & Download Sale Deed (.docx)", type="primary"):
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Consideration", f"₹{consideration:,.0f}")
+    m2.metric("Circle Valuation", f"₹{market_val:,.0f}")
+    m3.metric("Stamp Duty", f"₹{stamp_after_rebate:,.0f}")
+    m4.metric("Total Area", f"{area_sqm} sq.m.")
+
+    st.markdown("")
+    left_p, right_p = st.columns([1.3, 1], gap="large")
+
+    with left_p:
+        sellers_preview = ", ".join(s["name"] or f"विक्रेता {i+1}" for i, s in enumerate(sellers))
+        buyers_preview = ", ".join(b["name"] or f"क्रेता {i+1}" for i, b in enumerate(buyers))
+        st.markdown(f"""
+        <div class="paper-preview">
+            <h3>विक्रय-विलेख (Draft Preview)</h3>
+            <p><strong>निष्पादन तिथि:</strong> {exec_date.strftime('%d/%m/%Y')} &nbsp;|&nbsp; <strong>कार्यालय:</strong> {sub_registrar}</p>
+            <p><strong>प्रथम पक्ष (विक्रेतागण):</strong> {sellers_preview}</p>
+            <p><strong>द्वितीय पक्ष (क्रेतागण):</strong> {buyers_preview}</p>
+            <p><strong>सम्पत्ति विवरण:</strong> खसरा नं. {khasra}, खाता सं. {khata} ({fasli}), रकबा {area_sqft} वर्गफुट ({area_sqm} वर्गमीटर / {area_sqyd} वर्गगज), मौजा {mauza}, तहसील {tehsil}, जिला {district}।</p>
+            <p><strong>चौहद्दी:</strong> पूर्व: {east or '—'} | पश्चिम: {west or '—'} | उत्तर: {north or '—'} | दक्षिण: {south or '—'}</p>
+            <p><strong>प्रतिफल:</strong> रु. {consideration:,.0f}/- &nbsp;|&nbsp; <strong>ई-स्टाम्प:</strong> {estamp_no}</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with right_p:
+        st.markdown("#### Live Site Map Preview")
+        preview_map = generate_site_map(
+            length_ft, width_ft, north, south, east, west,
+            ", ".join(b["name"] for b in buyers if b["name"])
+        )
+        st.image(preview_map, use_container_width=True)
+
+    st.divider()
+    if st.button("⚡ Generate & Download Sale Deed (.docx)", type="primary", use_container_width=True):
         payload = {
             "exec_date": exec_date.strftime("%d/%m/%Y"),
             "exec_place": exec_place,
@@ -525,10 +676,11 @@ with tab5:
             "witnesses": witnesses,
         }
         docx_file = build_docx(payload)
-        st.success("Sale Deed generated successfully!")
+        st.success("Sale Deed (.docx) ready for download!")
         st.download_button(
             label="📥 Download Sale Deed (.docx)",
             data=docx_file,
             file_name=f"Sale_Deed_{khasra}_{exec_date.strftime('%Y%m%d')}.docx",
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            use_container_width=True,
         )
