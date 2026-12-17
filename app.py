@@ -678,13 +678,13 @@ with tab1:
 
 # --- TAB 2: PROPERTY ---
 with tab2:
-c1, c2, c3 = st.columns(3)
+with tab2:  # (line 680 — iske aage koi space nahi)
+    c1, c2, c3 = st.columns(3)
     mauza = c1.text_input("Mauza (मौजा)", key="mauza_val")
     mauza_hindi = hinglish_to_hindi(mauza)
     c1.caption(f"Hindi: **{mauza_hindi}**")
     pargana = c2.text_input("Pargana (परगना)", value="पछवादून")
     tehsil = c3.text_input("Tehsil (तहसील)", value="विकासनगर")
-    c1, c2, c3 = st.columns(3)
     district = c1.text_input("District (जिला)", value="देहरादून")
     prop_type = c2.selectbox(
         "Property Type",
