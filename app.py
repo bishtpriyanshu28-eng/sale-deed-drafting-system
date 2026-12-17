@@ -678,18 +678,12 @@ with tab1:
 
 # --- TAB 2: PROPERTY ---
 with tab2:
-    c1, c2, c3 = st.columns(3)
-    khasra = c1.text_input("Khasra No. (खसरा नं.)", value="1621ख")
-    khata = c2.text_input("Khata No. (खाता सं.)", value="00384")
-    fasli = c3.text_input("Fasli Year (फसली वर्ष)", value="1416 से 1421")
-
-    c1, c2, c3 = st.columns(3)
+c1, c2, c3 = st.columns(3)
     mauza = c1.text_input("Mauza (मौजा)", key="mauza_val")
     mauza_hindi = hinglish_to_hindi(mauza)
-st.caption(f"Hindi: **{mauza_hindi}**")
-pargana = c2.text_input("Pargana (परगना)", value="पछवादून")
-tehsil = c3.text_input("Tehsil (तहसील)", value="विकासनगर")
-
+    c1.caption(f"Hindi: **{mauza_hindi}**")
+    pargana = c2.text_input("Pargana (परगना)", value="पछवादून")
+    tehsil = c3.text_input("Tehsil (तहसील)", value="विकासनगर")
     c1, c2, c3 = st.columns(3)
     district = c1.text_input("District (जिला)", value="देहरादून")
     prop_type = c2.selectbox(
