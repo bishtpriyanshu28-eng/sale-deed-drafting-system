@@ -299,7 +299,7 @@ sub_registrar = st.sidebar.text_input("Sub-Registrar Office / उप-निब�
 estamp_no = st.sidebar.text_input("e-Stamp No. / स्टाम्प संख्या", value="IN-UK16086566091480Y")
 st.divider()
 st.markdown("### 📖 Circle Rate Book")
-    import os
+import os
     pdf_path = "circle_rate_book.pdf"
     if os.path.exists(pdf_path):
         with open(pdf_path, "rb") as f:
