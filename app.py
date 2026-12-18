@@ -252,7 +252,6 @@ def unicode_to_krutidev(text: str) -> str:
     """Practical Unicode Devanagari to Kruti Dev 010 transliteration helper."""
     if not text:
         return ""
-    # Common conjuncts & matra reorderings
     replacements = [
         ("क्ष", "{k"), ("त्र", "=k"), ("ज्ञ", "K"), ("श्र", "J"),
         ("रू", ":"), ("र", "j"),
@@ -272,7 +271,6 @@ def unicode_to_krutidev(text: str) -> str:
         ("५", "5"), ("६", "6"), ("७", "7"), ("८", "8"), ("९", "9"),
     ]
     out = text
-    # Handle pre-base 'ि' (f) before consonant
     import re
     out = re.sub(r"([क-हक्षत्रज्ञश्र])ि", r"f\1", out)
     for k, v in replacements:
@@ -678,7 +676,6 @@ with tab1:
 
 # --- TAB 2: PROPERTY ---
 with tab2:
-
     c1, c2, c3 = st.columns(3)
     mauza = c1.text_input("Mauza (मौजा)", key="mauza_val")
     mauza_hindi = hinglish_to_hindi(mauza)
@@ -686,7 +683,9 @@ with tab2:
     pargana = c2.text_input("Pargana (परगना)", value="पछवादून")
     tehsil = c3.text_input("Tehsil (तहसील)", value="विकासनगर")
     district = c1.text_input("District (जिला)", value="देहरादून")
-    khasra = st.text_input("Khasra No. / खसरा नं.", value="")
+    khasra = c1.text_input("Khasra No. / खसरा नं.", value="")
+    khata = c2.text_input("Khata No. / खाता संख्या", value="")
+    fasli = c3.text_input("Fasli Year / फसली वर्ष", value="")
     prop_type = c2.selectbox(
         "Property Type",
         [
@@ -814,8 +813,8 @@ with tab5:
         "sellers": sellers,
         "buyers": buyers,
         "sc_st_status": sc_st_status,
-        khasra = st.text_input("Khasra No. / खसरा नं.", value="")
         "khasra": khasra,
+        "khata": khata,
         "fasli": fasli,
         "mauza": mauza,
         "pargana": pargana,
