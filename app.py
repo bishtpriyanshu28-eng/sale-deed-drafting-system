@@ -814,7 +814,7 @@ with tab5:
         "buyers": buyers,
         "sc_st_status": sc_st_status,
         khasra = st.text_input("Khasra No. / खसरा नं.", value="")
-        "khata": khata,
+        "khasra": khasra,
         "fasli": fasli,
         "mauza": mauza,
         "pargana": pargana,
