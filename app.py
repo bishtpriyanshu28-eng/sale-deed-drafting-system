@@ -793,7 +793,7 @@ with tab2:
 # --- TAB 3: PAYMENT ---
 with tab3:
     c1, c2, c3 = st.columns(3)
-    consideration = c1.number_input("Total Sale Consideration (₹)", value=1700000, step=10000)
+    consideration = c1.number_input("Total Sale Consideration (₹)", value=      , step=10000)
     circle_rate_sqm = c2.number_input("Circle Rate per sq.m. (₹)", step=500, key="circle_rate_sqm")
     market_val = round(circle_rate_sqm * area_sqm)
     c3.metric("Circle Rate Valuation", f"₹{market_val:,.0f}")
