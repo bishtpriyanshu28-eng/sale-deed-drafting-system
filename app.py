@@ -686,6 +686,7 @@ with tab2:
     pargana = c2.text_input("Pargana (परगना)", value="पछवादून")
     tehsil = c3.text_input("Tehsil (तहसील)", value="विकासनगर")
     district = c1.text_input("District (जिला)", value="देहरादून")
+    khasra = st.text_input("Khasra No. / खसरा नं.", value="")
     prop_type = c2.selectbox(
         "Property Type",
         [
