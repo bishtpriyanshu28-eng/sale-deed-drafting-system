@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import os
+import re
 from datetime import date
 import streamlit as st
 import matplotlib.pyplot as plt
@@ -11,14 +12,19 @@ from pypdf import PdfReader
 from docx import Document
 from docx.shared import Inches, Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml.ns import qn
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import qn, nsdecls
 from indic_transliteration import sanscript
 from indic_transliteration.sanscript import transliterate
+
 
 def hinglish_to_hindi(text: str) -> str:
     if not text:
         return ""
     return transliterate(text, sanscript.ITRANS, sanscript.DEVANAGARI)
+
+
 # ------------------ PAGE CONFIG ------------------
 st.set_page_config(
     page_title="Uttarakhand Sale Deed Drafting System",
@@ -171,6 +177,7 @@ div.stButton > button:hover, div.stDownloadButton > button:hover {
 """, unsafe_allow_html=True)
 
 FONT_NAME = "Noto Sans Devanagari"
+KRUTI_FONT = "Kruti Dev 010"
 
 
 # ------------------ FONT & LINGUISTIC HELPERS ------------------
@@ -249,7 +256,7 @@ def number_to_hindi_words(amount):
 
 
 def unicode_to_krutidev(text: str) -> str:
-    """Practical Unicode Devanagari to Kruti Dev 010 transliteration helper."""
+    """Unicode Devanagari to Kruti Dev 010 converter."""
     if not text:
         return ""
     replacements = [
@@ -270,9 +277,7 @@ def unicode_to_krutidev(text: str) -> str:
         ("०", "0"), ("१", "1"), ("२", "2"), ("३", "3"), ("४", "4"),
         ("५", "5"), ("६", "6"), ("७", "7"), ("८", "8"), ("९", "9"),
     ]
-    out = text
-    import re
-    out = re.sub(r"([क-हक्षत्रज्ञश्र])ि", r"f\1", out)
+    out = re.sub(r"([क-हक्षत्रज्ञश्र])ि", r"f\1", text)
     for k, v in replacements:
         out = out.replace(k, v)
     return out
@@ -280,19 +285,65 @@ def unicode_to_krutidev(text: str) -> str:
 
 def set_run_font(run, size=11, bold=False, font_name=FONT_NAME):
     run.font.name = font_name
-    run._element.rPr.rFonts.set(qn("w:eastAsia"), font_name)
+    rPr = run._r.get_or_add_rPr()
+    rFonts = rPr.find(qn("w:rFonts"))
+    if rFonts is None:
+        rFonts = OxmlElement("w:rFonts")
+        rPr.insert(0, rFonts)
+    for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+        rFonts.set(qn(attr), font_name)
     run.font.size = Pt(size)
     run.bold = bold
 
 
-def add_para(doc, text="", size=11, bold=False, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=6):
+def add_smart_runs(paragraph, text, size=11, bold=False, use_krutidev=False):
+    """
+    If use_krutidev=True, splits Hindi (Devanagari) and English/numbers so that
+    PAN, Aadhaar, IFSC, UTR, and e-Stamp codes stay in clean English font while
+    Hindi segments render cleanly in Kruti Dev 010.
+    """
+    if not text:
+        return
+    if not use_krutidev:
+        r = paragraph.add_run(text)
+        set_run_font(r, size=size, bold=bold, font_name=FONT_NAME)
+        return
+
+    # Split into runs of Devanagari vs non-Devanagari (keeping punctuation/spaces attached nicely)
+    tokens = re.split(r"([\u0900-\u097F]+)", text)
+    for tok in tokens:
+        if not tok:
+            continue
+        if re.search(r"[\u0900-\u097F]", tok):
+            r = paragraph.add_run(unicode_to_krutidev(tok))
+            set_run_font(r, size=size + 2, bold=bold, font_name=KRUTI_FONT)
+        else:
+            r = paragraph.add_run(tok)
+            set_run_font(r, size=size, bold=bold, font_name="Calibri")
+
+
+def add_para(doc, text="", size=11, bold=False, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=6, use_krutidev=False):
     p = doc.add_paragraph()
     p.alignment = align
     p.paragraph_format.space_after = Pt(space_after)
+    p.paragraph_format.line_spacing = 1.25
     if text:
-        r = p.add_run(text)
-        set_run_font(r, size=size, bold=bold)
+        add_smart_runs(p, text, size=size, bold=bold, use_krutidev=use_krutidev)
     return p
+
+
+def set_page_border(section):
+    """Adds a clean Sub-Registrar style page border matching KAIRA SALE DEED.pdf."""
+    sectPr = section._sectPr
+    pgBorders = parse_xml(
+        f'<w:pgBorders {nsdecls("w")} w:offsetFrom="page">'
+        '  <w:top w:val="single" w:sz="6" w:space="18" w:color="000000"/>'
+        '  <w:left w:val="single" w:sz="6" w:space="18" w:color="000000"/>'
+        '  <w:bottom w:val="single" w:sz="6" w:space="18" w:color="000000"/>'
+        '  <w:right w:val="single" w:sz="6" w:space="18" w:color="000000"/>'
+        '</w:pgBorders>'
+    )
+    sectPr.append(pgBorders)
 
 
 @st.cache_data
@@ -358,7 +409,7 @@ def generate_site_map(length_ft, width_ft, north, south, east, west, buyer_label
     return buf
 
 
-def build_deed_text_and_docx(data):
+def build_deed_text_and_docx(data, use_krutidev=False):
     n_s = len(data["sellers"])
     n_b = len(data["buyers"])
     seller_term = "विक्रेता" if n_s == 1 else "विक्रेतागण"
@@ -378,8 +429,17 @@ def build_deed_text_and_docx(data):
     )
 
     doc = Document()
+    for section in doc.sections:
+        section.page_width = Inches(8.27)
+        section.page_height = Inches(11.69)
+        section.top_margin = Inches(0.8)
+        section.bottom_margin = Inches(0.8)
+        section.left_margin = Inches(0.85)
+        section.right_margin = Inches(0.85)
+        set_page_border(section)
 
-    add_para(doc, "विक्रय पत्र हेतु वांछित विवरण", size=14, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=10)
+    # --- PAGE 1: SUMMARY TABLE (विक्रय पत्र हेतु वांछित विवरण) ---
+    add_para(doc, "विक्रय पत्र हेतु वांछित विवरण", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=10, use_krutidev=use_krutidev)
 
     summary_rows = [
         ("1. मालियत विक्रय पत्र", f"रु. {data['consideration']:,.0f}/- ({consideration_words})"),
@@ -400,14 +460,17 @@ def build_deed_text_and_docx(data):
 
     t = doc.add_table(rows=len(summary_rows), cols=2)
     t.style = "Table Grid"
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
     for idx, (k, v) in enumerate(summary_rows):
         c0, c1 = t.rows[idx].cells
-        set_run_font(c0.paragraphs[0].add_run(k), size=10, bold=True)
-        set_run_font(c1.paragraphs[0].add_run(v), size=10)
+        c0.width = Inches(2.5)
+        c1.width = Inches(4.0)
+        add_smart_runs(c0.paragraphs[0], k, size=10, bold=True, use_krutidev=use_krutidev)
+        add_smart_runs(c1.paragraphs[0], v, size=10, bold=False, use_krutidev=use_krutidev)
 
     doc.add_page_break()
 
-    deed_lines = []
+    # --- PAGE 2+: DEED BODY ---
     p1 = f"यह विक्रय-विलेख आज दिनांक {data['exec_date']} को स्थान {data['exec_place']} ({data['sub_registrar']}) में निम्नलिखित पक्षकारों के मध्य निष्पादित किया जाता है:—"
     p2 = f"{sellers_str}\n(जिनको कि इस विक्रय-विलेख में \"{seller_term}\" के रूप में आगे सम्बोधित किया गया है)"
     p3 = f"{buyers_str}\n(जिनको कि इस विक्रय-विलेख में \"{buyer_term}\" के रूप में आगे सम्बोधित किया गया है)"
@@ -421,33 +484,33 @@ def build_deed_text_and_docx(data):
         f"जिसका पूर्ण भुगतान निम्नानुसार प्राप्त/देय किया गया है:—"
     )
 
-    add_para(doc, "विक्रय-विलेख", size=16, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=8)
-    add_para(doc, p1, size=11)
-    add_para(doc, p2, size=11)
-    add_para(doc, f"---------------- प्रथम पक्ष / {seller_term}", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT)
-    add_para(doc, "एवं", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER)
-    add_para(doc, p3, size=11)
-    add_para(doc, f"---------------- द्वितीय पक्ष / {buyer_term}", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT)
+    add_para(doc, "विक्रय-विलेख", size=17, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=8, use_krutidev=use_krutidev)
+    add_para(doc, p1, size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, use_krutidev=use_krutidev)
+    add_para(doc, p2, size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, use_krutidev=use_krutidev)
+    add_para(doc, f"---------------- प्रथम पक्ष / {seller_term}", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT, use_krutidev=use_krutidev)
+    add_para(doc, "एवं", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, use_krutidev=use_krutidev)
+    add_para(doc, p3, size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, use_krutidev=use_krutidev)
+    add_para(doc, f"---------------- द्वितीय पक्ष / {buyer_term}", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT, use_krutidev=use_krutidev)
 
-    add_para(doc, "स्वामित्व श्रृंखला (Chain of Title):", size=11, bold=True, space_after=2)
-    add_para(doc, data["chain_of_title"], size=11)
-    add_para(doc, p4, size=11)
-    add_para(doc, p5, size=11)
-    add_para(doc, data["payment_breakdown"], size=11)
-    add_para(doc, prop_clause, size=11, space_after=5)
+    add_para(doc, "स्वामित्व श्रृंखला (Chain of Title):", size=11, bold=True, space_after=2, use_krutidev=use_krutidev)
+    add_para(doc, data["chain_of_title"], size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, use_krutidev=use_krutidev)
+    add_para(doc, p4, size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, use_krutidev=use_krutidev)
+    add_para(doc, p5, size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, use_krutidev=use_krutidev)
+    add_para(doc, data["payment_breakdown"], size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, use_krutidev=use_krutidev)
+    add_para(doc, prop_clause, size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=5, use_krutidev=use_krutidev)
 
     clauses = [
-        f"यह कि, {seller_term} ने {buyer_term} को स्थल पर ले जाकर, विक्रीत भूमि से अपना अध्यासन हटाकर, रिक्त एवं वास्तविक अध्यासन {buyer_term} को सौंप दिया है।",
-        f"यह कि, {buyer_term} को यह अधिकार होगा कि वह अपनी स्वेच्छानुसार विक्रीत भूमि का उपयोग, उपभोग, निर्माण, परिवर्तन-परिवर्धन व विक्रय आदि करे।",
-        f"यह कि, यदि {seller_term} के किसी स्वामित्व दोष के कारण {buyer_term} को कोई क्षति होती है, तो {buyer_term} को उसकी पूर्ति {seller_term} की अन्य चल-अचल सम्पत्ति से करने का अधिकार होगा।",
-        f"यह कि, आज की तिथि से पूर्व का सभी कर व भार {seller_term} का तथा आज की तिथि के पश्चात् {buyer_term} का होगा। स्टाम्प व पंजीकरण व्यय {buyer_term} द्वारा वहन किए गए हैं।",
-        f"यह कि, {seller_term} नामांतरण / दाखिल-खारिज की कार्यवाही में पूर्ण सहयोग प्रदान करेंगे।",
-        f"यह कि, इस विलेख में प्रयुक्त '{seller_term}' व '{buyer_term}' शब्दों में उनके विधिक प्रतिनिधि, उत्तराधिकारी एवं समनुदेशिती भी सम्मिलित होंगे।",
+        f"1. यह कि, {seller_term} ने {buyer_term} को स्थल पर ले जाकर, विक्रीत भूमि से अपना अध्यासन हटाकर, रिक्त एवं वास्तविक अध्यासन {buyer_term} को सौंप दिया है।",
+        f"2. यह कि, {buyer_term} को यह अधिकार होगा कि वह अपनी स्वेच्छानुसार विक्रीत भूमि का उपयोग, उपभोग, निर्माण, परिवर्तन-परिवर्धन व विक्रय आदि करे।",
+        f"3. यह कि, यदि {seller_term} के किसी स्वामित्व दोष के कारण {buyer_term} को कोई क्षति होती है, तो {buyer_term} को उसकी पूर्ति {seller_term} की अन्य चल-अचल सम्पत्ति से करने का अधिकार होगा।",
+        f"4. यह कि, आज की तिथि से पूर्व का सभी कर व भार {seller_term} का तथा आज की तिथि के पश्चात् {buyer_term} का होगा। स्टाम्प व पंजीकरण व्यय {buyer_term} द्वारा वहन किए गए हैं।",
+        f"5. यह कि, {seller_term} नामांतरण / दाखिल-खारिज की कार्यवाही में पूर्ण सहयोग प्रदान करेंगे।",
+        f"6. यह कि, इस विलेख में प्रयुक्त '{seller_term}' व '{buyer_term}' शब्दों में उनके विधिक प्रतिनिधि, उत्तराधिकारी एवं समनुदेशिती भी सम्मिलित होंगे।",
     ]
     for cl in clauses:
-        add_para(doc, cl, size=11, space_after=4)
+        add_para(doc, cl, size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=4, use_krutidev=use_krutidev)
 
-    add_para(doc, "वांछित विवरण एवं वैधानिक घोषणाएँ (उत्तराखण्ड पंजीकरण नियमानुसार)", size=12, bold=True, space_after=6)
+    add_para(doc, "वांछित विवरण एवं वैधानिक घोषणाएँ (उत्तराखण्ड पंजीकरण नियमानुसार)", size=12, bold=True, space_after=6, use_krutidev=use_krutidev)
     declarations = [
         "1. यह कि, इस अन्तरण के लिए पक्षकारों के मध्य कोई पंजीकृत संविदा सम्पादित नहीं हुई है।",
         f"2. यह कि, विक्रीत भूमि {data['road_dist']} स्थित है।",
@@ -455,19 +518,20 @@ def build_deed_text_and_docx(data):
         f"4. यह कि, {buyer_term} के नाम क्रय की जा रही भूमि को मिलाकर उत्तराखण्ड राज्य में 250 वर्गमीटर से अधिक भूमि नहीं है (उत्तराखण्ड भू-अधिनियम 2003 की धारा 154(4) के अन्तर्गत)।",
         f"5. यह कि, सर्किल रेट रु. {data['circle_rate_sqm']:,.0f}/- प्रति वर्गमीटर से मूल्यांकन रु. {data['market_val']:,.0f}/- ({market_words}) बनता है, जबकि सौदा रु. {data['consideration']:,.0f}/- ({consideration_words}) में तय हुआ है।",
         f"6. यह कि, विक्रीत भूमि में निर्माण/पेड़ स्थिति: {data['tree_const']}।",
-        f"7. यह कि, विक्रीत भूमि की नगर क्षेत्र स्थिति: {data['area_jurisdiction']}।",
-        "8. यह कि, विक्रीत भूमि किसी धार्मिक संस्था अथवा ट्रस्ट की नहीं है और न ही किसी न्यायालय में वाद लम्बित है।",
-        "9. यह कि, विक्रीत भूमि टी.एच.डी.सी. परियोजना से सम्बन्धित नहीं है।",
-        f"10. यह कि, विक्रीत भूमि का अक्षांश एवं देशान्तर (Latitude & Longitude): {data['lat_lon']}।",
-        f"11. यह कि, {buyer_term} व {seller_term} विदेशी नागरिक नहीं हैं एवं भारतीय नागरिक हैं।",
-        f"12. यह कि, {buyer_term} एवं {seller_term} ने एक-दूसरे की शिनाख्त कर अपनी-अपनी फोटो स्वयं सत्यापित की हैं।",
-        f"13. यह कि, अनुसूचित जाति/जनजाति स्थिति: {data['sc_st_status']}।",
-        "14. यह कि, विक्रीत भूमि RERA Act, 2016 के अन्तर्गत Real Estate Project Land नहीं है।",
-        "15. यह कि, विक्रीत भूमि किसी बैंक या वित्तीय संस्था में बन्धक नहीं है।",
-        "16. यह कि, विक्रीत भूमि मय सर्वाधिकार व सुखाधिकार सहित विक्रय की जा रही है।",
+        "7. यह कि, विक्रीत भूमि की बाबत पूर्व में कोई विक्रय अनुबन्ध अथवा बन्धक पत्र किसी अन्य पक्ष के हित में निष्पादित नहीं किया गया है।",
+        f"8. यह कि, विक्रीत भूमि की नगर क्षेत्र स्थिति: {data['area_jurisdiction']}।",
+        "9. यह कि, विक्रीत भूमि किसी धार्मिक संस्था अथवा ट्रस्ट की नहीं है और न ही किसी न्यायालय में वाद लम्बित है।",
+        "10. यह कि, विक्रीत भूमि टी.एच.डी.सी. परियोजना से सम्बन्धित नहीं है।",
+        f"11. यह कि, विक्रीत भूमि का अक्षांश एवं देशान्तर (Latitude & Longitude): {data['lat_lon']}।",
+        f"12. यह कि, {buyer_term} व {seller_term} विदेशी नागरिक नहीं हैं एवं भारतीय नागरिक हैं।",
+        f"13. यह कि, {buyer_term} एवं {seller_term} ने एक-दूसरे की शिनाख्त कर अपनी-अपनी फोटो स्वयं सत्यापित की हैं।",
+        f"14. यह कि, अनुसूचित जाति/जनजाति स्थिति: {data['sc_st_status']}।",
+        "15. यह कि, विक्रीत भूमि RERA Act, 2016 के अन्तर्गत Real Estate Project Land नहीं है।",
+        "16. यह कि, विक्रीत भूमि किसी बैंक या वित्तीय संस्था में बन्धक नहीं है।",
+        "17. यह कि, विक्रीत भूमि मय सर्वाधिकार व सुखाधिकार सहित विक्रय की जा रही है।",
     ]
     for d in declarations:
-        add_para(doc, d, size=10.5, space_after=3)
+        add_para(doc, d, size=10.5, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=3, use_krutidev=use_krutidev)
 
     schedule_text = (
         f"भूमि खाता सं. {data['khata']} ({data['fasli']}) के खसरा नं. {data['khasra']}, रकबा {data['area_sqft']} वर्गफुट अर्थात् {data['area_sqm']} वर्गमीटर ({data['area_sqyd']} वर्गगज), "
@@ -476,22 +540,24 @@ def build_deed_text_and_docx(data):
         f"पूर्व: {data['east']}   |   पश्चिम: {data['west']}\n"
         f"उत्तर: {data['north']}   |   दक्षिण: {data['south']}"
     )
-    add_para(doc, "विवरण सूची सम्पत्ति", size=12, bold=True, space_after=4)
-    add_para(doc, schedule_text, size=11)
+    add_para(doc, "विवरण सूची सम्पत्ति", size=12, bold=True, space_after=4, use_krutidev=use_krutidev)
+    add_para(doc, schedule_text, size=11, align=WD_ALIGN_PARAGRAPH.JUSTIFY, use_krutidev=use_krutidev)
 
-    add_para(doc, "रजिस्ट्रेशन अधिनियम 1908 की धारा 32-ए के अनुपालन हेतु फिंगर प्रिन्ट्स", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
+    doc.add_page_break()
+    add_para(doc, "रजिस्ट्रेशन अधिनियम 1908 की धारा 32-ए के अनुपालन हेतु फिंगर प्रिन्ट्स", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6, use_krutidev=use_krutidev)
     fingers = ["अंगुष्ठ", "तर्जनी", "मध्यमा", "अनामिका", "कनिष्ठिका"]
 
     def add_finger_block(role, name):
-        add_para(doc, f"{role}: {name}", size=11, bold=True, space_after=2)
+        add_para(doc, f"{role}: {name}", size=11, bold=True, space_after=2, use_krutidev=use_krutidev)
         for hand in ["बाएं हाथ (Left Hand)", "दाएं हाथ (Right Hand)"]:
-            add_para(doc, f"{hand} की अंगुलियों के चिन्ह:", size=9.5, space_after=1)
+            add_para(doc, f"{hand} की अंगुलियों के चिन्ह:", size=9.5, space_after=1, use_krutidev=use_krutidev)
             ft = doc.add_table(rows=2, cols=5)
             ft.style = "Table Grid"
             for i, f_name in enumerate(fingers):
-                set_run_font(ft.rows[0].cells[i].paragraphs[0].add_run(f_name), size=9, bold=True)
+                add_smart_runs(ft.rows[0].cells[i].paragraphs[0], f_name, size=9, bold=True, use_krutidev=use_krutidev)
+                ft.rows[0].cells[i].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
                 ft.rows[1].cells[i].paragraphs[0].add_run("\n\n")
-        add_para(doc, f"हस्ताक्षर {role}: ______________________", size=10, space_after=8)
+        add_para(doc, f"हस्ताक्षर {role}: ______________________", size=10, space_after=8, use_krutidev=use_krutidev)
 
     for s in data["sellers"]:
         add_finger_block(seller_term, s["name"])
@@ -503,14 +569,21 @@ def build_deed_text_and_docx(data):
     for i in range(2):
         w = data["witnesses"][i]
         p = wt.rows[0].cells[i].paragraphs[0]
-        set_run_font(
-            p.add_run(f"{i+1}. गवाह\nनाम: {w['name']}\nपुत्र/पत्नी: {w['rel']}\nपता: {w['addr']}\nAadhaar: {w['aadhaar']}\n\nहस्ताक्षर: _______________"),
-            size=10
+        add_smart_runs(
+            p,
+            f"{i+1}. गवाह\nनाम: {w['name']}\nपुत्र/पत्नी: {w['rel']}\nपता: {w['addr']}\nAadhaar: {w['aadhaar']}\n\nहस्ताक्षर: _______________",
+            size=10,
+            use_krutidev=use_krutidev,
         )
 
     doc.add_page_break()
-    add_para(doc, "विक्रीत भूमि का मानचित्र", size=14, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
-    add_para(doc, f"{seller_term}: {sellers_str}\n{buyer_term}: {buyers_str}\nविवरण भूमि: खसरा नं. {data['khasra']}, रकबा {data['area_sqft']} वर्गफुट ({data['area_sqm']} वर्गमीटर), मौजा {data['mauza']}", size=10)
+    add_para(doc, "विक्रीत भूमि का मानचित्र", size=14, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6, use_krutidev=use_krutidev)
+    add_para(
+        doc,
+        f"{seller_term}: {sellers_str}\n{buyer_term}: {buyers_str}\nविवरण भूमि: खसरा नं. {data['khasra']}, रकबा {data['area_sqft']} वर्गफुट ({data['area_sqm']} वर्गमीटर), मौजा {data['mauza']}",
+        size=10,
+        use_krutidev=use_krutidev,
+    )
 
     map_buf = generate_site_map(
         data["length_ft"], data["width_ft"],
@@ -518,28 +591,21 @@ def build_deed_text_and_docx(data):
         buyer_term, seller_term
     )
     doc.add_picture(map_buf, width=Inches(6.2))
-    add_para(doc, f"ह. {seller_term}                                                                  ह. {buyer_term}", size=11, bold=True, space_after=4)
+    add_para(doc, f"ह. {seller_term}                                                                  ह. {buyer_term}", size=11, bold=True, space_after=4, use_krutidev=use_krutidev)
 
     out = io.BytesIO()
     doc.save(out)
     out.seek(0)
 
-    deed_lines.extend([
-        "विक्रय-विलेख",
-        p1,
+    deed_lines = [
+        "विक्रय-विलेख", p1,
         f"प्रथम पक्ष ({seller_term}): {p2}",
         f"द्वितीय पक्ष ({buyer_term}): {p3}",
         f"स्वामित्व श्रृंखला: {data['chain_of_title']}",
-        p4,
-        p5,
-        data["payment_breakdown"],
-        prop_clause,
-        *clauses,
-        "वैधानिक घोषणाएँ:",
-        *declarations,
-        "विवरण सूची सम्पत्ति:",
-        schedule_text,
-    ])
+        p4, p5, data["payment_breakdown"], prop_clause,
+        *clauses, "वैधानिक घोषणाएँ:", *declarations,
+        "विवरण सूची सम्पत्ति:", schedule_text,
+    ]
     return out, "\n\n".join(deed_lines)
 
 
@@ -631,7 +697,7 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "📄 5. Preview & Export",
 ])
 
-# --- TAB 1: PARTIES ---
+# --- TAB 1: PARTIES (ALWAYS BLANK BY DEFAULT) ---
 with tab1:
     col_s, col_b = st.columns(2, gap="large")
     with col_s:
@@ -754,7 +820,7 @@ with tab3:
         value="1. रु. ______/- चेक नं. ______ दिनांक ______ बैंक ______।\n2. रु. ______/- NEFT/RTGS UTR नं. ______ दिनांक ______।"
     )
 
-# --- TAB 4: WITNESSES ---
+# --- TAB 4: WITNESSES (ALWAYS BLANK BY DEFAULT) ---
 with tab4:
     witnesses = []
     c_w1, c_w2 = st.columns(2, gap="large")
@@ -851,30 +917,42 @@ with tab5:
     }
 
     st.divider()
-    b1, b2, b3 = st.columns(3)
+    b1, b2, b3, b4 = st.columns(4)
 
     with b1:
         if st.button("⚡ Build DOCX & Kruti Dev Draft", type="primary", use_container_width=True):
-            docx_file, plain_hindi_text = build_deed_text_and_docx(payload)
-            st.session_state["last_docx"] = docx_file
+            docx_unicode, plain_hindi_text = build_deed_text_and_docx(payload, use_krutidev=False)
+            docx_kruti, _ = build_deed_text_and_docx(payload, use_krutidev=True)
+            st.session_state["last_docx"] = docx_unicode
+            st.session_state["last_docx_kruti"] = docx_kruti
             st.session_state["last_hindi_text"] = plain_hindi_text
             st.session_state["last_krutidev_text"] = unicode_to_krutidev(plain_hindi_text)
-            st.success("DOCX aur Kruti Dev draft taiyar hai!")
+            st.success("Unicode & Kruti Dev DOCX taiyar hai!")
 
     with b2:
         if "last_docx" in st.session_state:
             st.download_button(
-                label="📥 Download Sale Deed (.docx)",
+                label="📥 Unicode (.docx)",
                 data=st.session_state["last_docx"],
-                file_name=f"Sale_Deed_{khasra}_{exec_date.strftime('%Y%m%d')}.docx",
+                file_name=f"Sale_Deed_Unicode_{khasra}_{exec_date.strftime('%Y%m%d')}.docx",
                 mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 use_container_width=True,
             )
 
     with b3:
+        if "last_docx_kruti" in st.session_state:
+            st.download_button(
+                label="🔤 Kruti Dev (.docx)",
+                data=st.session_state["last_docx_kruti"],
+                file_name=f"Sale_Deed_KrutiDev_{khasra}_{exec_date.strftime('%Y%m%d')}.docx",
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                use_container_width=True,
+            )
+
+    with b4:
         if "last_krutidev_text" in st.session_state:
             st.download_button(
-                label="🔤 Download Kruti Dev (.txt)",
+                label="📄 Kruti Dev (.txt)",
                 data=st.session_state["last_krutidev_text"].encode("utf-8"),
                 file_name=f"Sale_Deed_KrutiDev_{khasra}_{exec_date.strftime('%Y%m%d')}.txt",
                 mime="text/plain",
